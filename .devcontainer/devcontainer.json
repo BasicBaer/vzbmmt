@@ -1,0 +1,39 @@
+{
+    "name": "GoLand RHEL9 Environment",
+    "build": {
+        "dockerfile": "Containerfile",
+        "args": {
+            "GO_VERSION": "1.26.2"
+        }
+    },
+    "customizations": {
+        "jetbrains": {
+            "backend": "GoLand",
+            "plugins": [
+		"com.carbonblack.intellij.rpmspec",
+		"de.timo_reymann.intellij-mjml-support",
+		"org.intellij.gitee",
+		"org.intellij.plugins.markdown",
+		"org.jetbrains.plugins.github",
+		"org.jetbrains.plugins.gitlab",
+                "com.sonarsource.sonarlint.intellij"
+            ],
+            "settings": {
+                "go.gopath": "/go",
+                "go.lint.tool": "golangci-lint"
+            }
+        }
+    },
+    "remoteUser": "developer",
+    "containerEnv": {
+        "GOPATH": "/go"
+    },
+    "features": {
+        "ghcr.io/devcontainers/features/common-utils:1": {
+            "configureZshAsDefaultShell": false
+        }
+    },
+    "settings": {
+        "terminal.integrated.shell.linux": "/bin/bash"
+    }
+}

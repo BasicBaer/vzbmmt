@@ -1,0 +1,75 @@
+# Use a minimal RHEL9-compatible base. If you have access to Red Hat registry, replace with registry.redhat.io/...
+FROM registry.access.redhat.com/ubi9/ubi-minimal:9.2
+
+# Set build args / environment
+#ARG GO_VERSION=1.26.2
+ARG GO_DOWNLOAD=https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz
+ENV GOPATH=/go
+ENV GOMODCACHE=/go/pkg/mod
+ENV PATH=$GOPATH/bin:/usr/local/go/bin:$PATH
+ENV SHELL=/bin/bash
+ENV HOME=/home/devuser
+
+# Create a non-root user
+RUN microdnf update -y && \
+    microdnf install -y shadow sudo curl ca-certificates tar gzip gnupg2 which bzip2 procps && \
+    microdnf clean all
+
+# Create dev user and group
+RUN useradd -m -s /bin/bash devuser && \
+    echo "devuser ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/devuser && \
+    chmod 0440 /etc/sudoers.d/devuser
+
+# Install RPM build toolset (rpmdevtools, rpmbuild, mock dependencies)
+# UBI minimal uses microdnf; enable modules if needed. Install common build deps.
+RUN microdnf install -y rpm-build rpmdevtools make gcc gcc-c++ automake autoconf libtool bison flex rpm-sign redhat-rpm-config rpmdevtools && \
+    microdnf clean all
+
+# Install additional essential tools
+RUN microdnf install -y git openssh-client unzip zlib-devel bzip2-devel sqlite-devel openssl-devel && microdnf clean all
+
+# Install Go from official tarball (not via RPM)
+RUN curl -fsSL "${GO_DOWNLOAD}" -o /tmp/go.tgz && \
+    tar -C /usr/local -xzf /tmp/go.tgz && \
+    rm -f /tmp/go.tgz && \
+    mkdir -p $GOPATH/bin && \
+    chown -R devuser:devuser $GOPATH /usr/local/go
+
+# Install mjml (for email templating) -- mjml is Node.js based; install minimal Node.js and npm.
+# Use Node.js 18 (LTS) binary from NodeSource for compatibility.
+RUN curl -fsSL https://rpm.nodesource.com/setup_18.x | bash - && \
+    microdnf install -y nodejs && \
+    npm install -g mjml@4.5.1 && \
+    microdnf clean all
+
+# Install SonarLint / SonarQube support for JetBrains IDE:
+# For JetBrains IDE integration, SonarLint is an IDE plugin. But to provide SonarQube server CLI and scanner:
+# Install sonar-scanner (standalone) for potential local analysis (optional)
+ARG SONAR_SCANNER_VERSION=4.8.0.2856
+RUN curl -fsSL -o /tmp/sonar-scanner.zip https://binaries.sonarsource.com/Distribution/sonar-scanner-cli/sonar-scanner-cli-${SONAR_SCANNER_VERSION}-linux.zip && \
+    microdnf install -y unzip && \
+    unzip /tmp/sonar-scanner.zip -d /opt && \
+    rm -f /tmp/sonar-scanner.zip && \
+    ln -s /opt/sonar-scanner-${SONAR_SCANNER_VERSION}-linux/bin/sonar-scanner /usr/local/bin/sonar-scanner
+
+# Ensure bash is the default shell for all users
+RUN sed -i 's#/bin/false#/bin/bash#g' /etc/shells || true
+
+# Sysconfig for GoLand: create a directory where GoLand may store config and custom tools (user-owned)
+RUN mkdir -p /home/devuser/.local/share/GoLand && chown -R devuser:devuser /home/devuser
+
+# Set up environment and workdir
+WORKDIR /workspace
+RUN chown devuser:devuser /workspace || true
+
+# Switch to non-root user
+USER devuser
+
+# Ensure go modules download cache exists
+RUN mkdir -p /go/pkg /go/bin && chmod -R 0755 /go && chmod -R 0755 /home/devuser
+
+# Default shell and entrypoint
+ENV SHELL=/bin/bash
+ENV USER=devuser
+ENTRYPOINT ["/bin/bash", "-lc"]
+CMD [ "bash" ]
